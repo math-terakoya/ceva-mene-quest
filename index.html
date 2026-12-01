@@ -880,22 +880,6 @@ function eqStep(q, tab, cyc, givens, W, num) {
     fig: figure(q, { want: W, givens, cevAns: cyc.sp[1] !== 'O' && q.fig === 'cv', mnAns: q.fig === 'mn', foxAns: cyc.sp[1] === 'O' ? foxOf(cyc) : null }), ok: c.length >= 3,
   };
 }
-function ratioStep(q, tab, W, givens, parts, sols, num, figOpt) {   // 比を 求める
-  const [x, y] = ratioOf(tab, ...W), w = wantT(q, W), c = [o(x + ' : ' + y, [])], seen = new Set([x + ':' + y]);
-  const tryAdd = (r, ty) => { const k = r.join(':'); if (seen.has(k) || r[0] > 15 || r[1] > 15 || r[0] < 1 || r[1] < 1) return; seen.add(k); c.push(o(r[0] + ' : ' + r[1], [ty])); };
-  tryAdd([y, x], 'rSwap');
-  sols.forEach(s => tryAdd(s, 'rFromEq'));
-  tryAdd(red(x, x + y), 'rWhole'); tryAdd(red(x + y, y), 'rWhole');
-  const u = parts.find(p => p.unk).fr, uv = ratioOf(tab, ...u), gv = givens.map(s => stmtT(q, tab, s)).join('、');
-  return {
-    short: ['▼ ' + num + ' ' + w + ' は？', gv + '。' + w + ' ＝ ？'],
-    exam: '図の △ABC' + (q.fig === 'mn' ? ' と 直線 ℓ' : '') + ' に おいて、' + gv + ' で ある。' + w + ' を 求めよ。',
-    options: c.slice(0, 3),
-    reason: ['式から {' + segT(q, u[0], u[1]) + '|' + segT(q, u[1], u[2]) + '} ＝ {' + uv[0] + '|' + uv[1] + '}', w + ' ＝ ' + x + ' : ' + y + '（小さい 整数の 比）'],
-    hint: 'まず 式で {' + segT(q, u[0], u[1]) + '|' + segT(q, u[1], u[2]) + '} いがいの 2つの 分数を かけて、その 逆数を 出す',
-    fig: figure(q, Object.assign({ want: W, givens, wantAns: true }, figOpt || {})), ok: c.length >= 3,
-  };
-}
 // 与える 比（問題文の 書き方）
 const natW = x => [SIDE[x][0], x, SIDE[x][1]];
 const aqW = () => ['A', 'Q', 'C'];
@@ -942,24 +926,21 @@ function steps(q) {
     }
     case 'mnTap': case 'mnFoxTap': case 'mabMn': case 'rMene': case 'rFox': {
       if (q.fig === 'mn') return [tapStep(q, mnCyc(q), 'mn')];   // 約束の 画面の 図（三角形と 直線 ℓ）だけ
-      // メネラウスの 流れ：① キツネの 顔の 4本 → ② 動き方を タップ →（③ 数を 入れた 式 ／ ③ 比）
+      // メネラウスの 流れ：① キツネの 顔の 4本 → ② 動き方を タップ →（③ 数を 入れた 式）
       const g = givensOf(q), gi = ['mnFoxTap', 'rFox'].includes(m), W = gi ? giWant(q) : [q.V, 'O', FOOT[q.V]], cyc = foxCyc(q.V, q.h), fx = [q.V, q.h];
       const s1 = pickStep(q, tab, W, g, '①');
       const s2 = tapStep(q, cyc, 'fox', { fox: fx, givens: g, want: W, tab, num: '②', figOpt: { fox: fx, foxAsk: true, foxShade: 'shg', want: W, givens: g } });
       if (m === 'mnTap' || m === 'mnFoxTap') return [s1, s2];
-      if (m === 'mabMn') return [s1, s2, eqStep(q, tab, cyc, g, W, '③')];
-      const e = eqStep(q, tab, cyc, g, W, '③');
-      return [s1, s2, ratioStep(q, tab, W, g, e.parts, e.sols, '③', { foxAns: fx })];
+      return [s1, s2, eqStep(q, tab, cyc, g, W, '③')];   // 第5章も 式まで（比の 計算は させない。12-01 先生「頭の 中じゃ しきれない」）
     }
     case 'rCeva': {
       const g = givensOf(q), W = sideW(q.w), cyc = cevaCyc('B');
       const s1 = thStep(q, tab, W, g, '①'), s2 = eqStep(q, tab, cyc, g, W, '②');
-      return [s1, s2, ratioStep(q, tab, W, g, s2.parts, s2.sols, '③', {})];
+      return [s1, s2];
     }
     case 'mabAr': {
       const g = givensOf(q), V = q.V, Y = NEXT[V], Z = NEXT[Y], X = FOOT[V], W = [V, 'O', X], cyc = foxCyc(V, q.h);
-      const T = '△O' + Y + Z, gv = g.map(s => stmtT(q, tab, s)).join('、'), [a, b] = ratioOf(tab, ...W), s = a + b;
-      const parts = eqParts(q, tab, cyc, g);
+      const T = '△O' + Y + Z, gv = g.map(s => stmtT(q, tab, s)).join('、');
       const s1 = {
         short: ['▼ ① 何の 比で よみかえる？', gv + '。' + T + ' : △ABC は 何の 比で よみかえる？'],
         exam: '図の △ABC に おいて、' + gv + ' で ある。' + T + ' : △ABC は どの 線分の 比と 等しいか。',
@@ -968,21 +949,13 @@ function steps(q) {
         hint: 'まず ' + T + ' と △ABC で 同じ もの（底辺 ' + Y + Z + '）を 見つける',
         fig: figure(q, { givens: g, area: V, areaAns: true }),
       };
-      const eq = eqStep(q, tab, cyc, g, W, '②');
-      const s2 = ratioStep(q, tab, W, g, parts, eq.sols, '②', { foxAns: [V, q.h], area: V });
-      s2.reason = ['内部の 比 → メネラウス（△' + foxTri(V, q.h) + ' と 直線 ' + foxLine(V, q.h) + '）', wantT(q, W) + ' ＝ ' + a + ' : ' + b];
+      const s2 = eqStep(q, tab, cyc, g, W, '②');   // 面積比も 式まで（比の 計算は させない）
+      s2.short = [s2.short[0], gv + '。内部の 比 ' + wantT(q, W) + ' を 求める 式は？'];
+      s2.exam = '図の △ABC に おいて、' + gv + ' で ある。' + T + ' : △ABC を 求める ために、' + wantT(q, W) + ' を 求める 式に 数を 入れた ものを 答えよ。';
+      s2.reason = ['内部の 比 → メネラウス（△' + foxTri(V, q.h) + ' と 直線 ' + foxLine(V, q.h) + '）', s2.reason[0]];
       s2.hint = 'まず キツネの 顔（△' + foxTri(V, q.h) + ' と 直線 ' + foxLine(V, q.h) + '）を 見つけて、' + cyc.tri[0] + ' から 1周する';
-      const c3 = [o(b / gcd(b, s) + ' : ' + s / gcd(b, s), [])], seen = new Set([red(b, s).join(':')]);
-      [[red(a, s), 'arPart'], [red(b, a), 'arWhole']].forEach(([r, ty]) => { if (!seen.has(r.join(':'))) { seen.add(r.join(':')); c3.push(o(r[0] + ' : ' + r[1], [ty])); } });
-      const s3 = {
-        short: ['▼ ③ ' + T + ' : △ABC は？', gv + '。' + T + ' : △ABC ＝ ？'],
-        exam: '図の △ABC に おいて、' + gv + ' で ある。' + T + ' : △ABC を 求めよ。',
-        options: c3,
-        reason: [wantT(q, W) + ' ＝ ' + a + ' : ' + b + ' → O' + X + ' : ' + V + X + ' ＝ ' + b + ' : ' + s, T + ' : △ABC ＝ O' + X + ' : ' + V + X + ' ＝ ' + red(b, s).join(' : ')],
-        hint: 'まず ' + wantT(q, W) + ' から O' + X + ' : ' + V + X + ' を 作る（' + V + X + ' は 全体）',
-        fig: figure(q, { givens: g, area: V, areaAns: true, areaRatio: true }), ok: c3.length === 3,
-      };
-      return [s1, s2, s3];
+      s2.fig = figure(q, { want: W, givens: g, foxAns: [V, q.h], area: V });
+      return [s1, s2];
     }
   }
   throw new Error('mode ' + m);
@@ -1002,8 +975,8 @@ const CHAPTERS = [
   { ch: 4, lv: 4, title: '第4章 メネラウスの 順番', forms: ['mnTap', 'mnFoxTap'], plays: [['mnTap', 'mnFoxTap'], ['mnFoxTap', 'mnTap'], ['mnTap', 'MAB']],
     mab: { form: 'mabMn', name: 'メネヌシ', sprite: '🌊', tip: 'キツネの 4本 → 1周 → 外の 点まで の 長さを 入れた 式' },
     boss: { name: 'メネラウオウ', sprite: '🏔️' } },
-  { ch: 5, lv: 5, title: '第5章 比を 求める', forms: ['rCeva', 'rMene', 'rFox'], plays: [['rCeva', 'rMene'], ['rFox', 'rCeva'], ['rMene', 'MAB']], bossForms: ['rCeva', 'rMene', 'rFox', 'mabAr'],
-    mab: { form: 'mabAr', name: 'メンセキヨミ', sprite: '🧩', tip: '底辺が 等しい → 面積比は 高さの 比 → OP : AP（内部の 比 → メネラウス）' },
+  { ch: 5, lv: 5, title: '第5章 式に 数を 入れる', forms: ['rCeva', 'rMene', 'rFox'], plays: [['rCeva', 'rMene'], ['rFox', 'rCeva'], ['rMene', 'MAB']], bossForms: ['rCeva', 'rMene', 'rFox', 'mabAr'],
+    mab: { form: 'mabAr', name: 'メンセキヨミ', sprite: '🧩', tip: '底辺が 等しい → 面積比は 高さの 比 → 内部の 比 → メネラウスの 式' },
     boss: { name: 'ヒリツオウ', sprite: '⚖️' } },
   { ch: 6, final: true, title: 'さいごの 章', boss: { name: 'チェバメネテイ', sprite: '⚜️' } },
 ];
@@ -1024,9 +997,9 @@ const MONSTERS = [
   ['fxLine', 'ヨコギリ', '✂️', 'わかっている 比に 内部の 比 → キツネの 顔の 4本（横切る 直線は 頂点を 通らない）'],
   ['mnTap', 'イッテカエル', '🪃', '① キツネの 4本 → ② 外の 点まで 行って、帰ろうと して、となり となり'],
   ['mnFoxTap', 'オリカエシ', '🔁', 'わかっている 内部の 比 → キツネ → 行って 帰ろうと して 1周'],
-  ['rCeva', 'ヘンノヒ', '📐', '辺の 比 → チェバ → 数を 入れて 1つ 残った 分数'],
-  ['rMene', 'ナカノヒ', '🎯', '内部の 比 → キツネの 4本 → 1周 → 比'],
-  ['rFox', 'キツネノヒ', '🧮', 'わかっている 内部の 比 から 辺の 比 → キツネ → 1周 → 比'],
+  ['rCeva', 'ヘンノヒ', '📐', '辺の 比 → チェバ → B から 1周 → 数を 入れた 式'],
+  ['rMene', 'ナカノヒ', '🎯', '内部の 比 → キツネの 4本 → 1周 → 数を 入れた 式'],
+  ['rFox', 'キツネノヒ', '🧮', 'わかっている 内部の 比 から 辺の 比 → キツネ → 1周 → 数を 入れた 式'],
 ].map(([id, name, sprite, tip]) => ({ id, ch: FORM_LV[id], name, sprite, tip }))
   .concat(NORM_CH.map(c => ({ id: c.mab.form, ch: c.ch, name: c.mab.name, sprite: c.mab.sprite, tip: c.mab.tip, mab: true })))
   .concat(NORM_CH.map(c => ({ id: 'boss' + c.ch, ch: c.ch, name: c.boss.name, sprite: c.boss.sprite, tip: '中ボス：' + c.title.replace(/^第\d章 /, '') + 'を 問題集の ことばで', boss: true })))
@@ -1169,13 +1142,12 @@ const TYPE_TEXT = {
   tSkip: '頂点の つぎは 辺の 休憩ポイント（頂点から 頂点へ とばない）', tFar: 'となりの 辺の 休憩ポイントへ（向かいの 辺 では ない）',
   tOff: 'その 点は 三角形の 辺（延長も ふくむ）の 上に ない', tEnd: '休憩ポイントの つぎは その 辺の もう一方の 頂点', tGoal: '1周して スタートに もどる',
   eqFlip: '比の 向き：スタートから 進む 向きに 分子 → 分母', eqWhole: '行って 帰ろうと して：分子は スタートから 外の 点 までの 長さ',
-  rSwap: '聞かれた 順の 比に する（逆に しない）', rFromEq: '式の 数の 入れかたを たしかめる（向き・外の 点 まで）', rWhole: 'ほしい 2つの 線分 どうしの 比（全体と くらべない）',
-  arBase: '底辺 が 同じ → 高さの 比（底辺の 比 では ない）', arPart: '高さの 比は O と 頂点から 底辺 まで（O から の 線分と 全体）', arWhole: '△ABC の 高さは 頂点から の 線分 全体',
+  arBase: '底辺 が 同じ → 高さの 比（底辺の 比 では ない）', arPart: '高さの 比は O と 頂点から 底辺 まで（O から の 線分と 全体）',
 };
 const MASTER_TEXT = {
   thIn: '内部の 比', thSide: '辺の 比', kIn: '辺の 比', kSide: '内部の 比', fxNoWant: 'キツネの 線', fxNoGiven: 'キツネの 線', fxNotFox: 'キツネの 線',
-  tSkip: '休憩ポイント', tFar: 'となりの 辺', tOff: '辺の 上の 点', tEnd: 'となりの 頂点', tGoal: '1周', eqFlip: '比の 向き', eqWhole: '外の 点 まで', rSwap: '比の 順', rFromEq: '数を 入れた 式', rWhole: '比の 読み方',
-  arBase: '高さの 比', arPart: '高さの 比', arWhole: '高さの 比',
+  tSkip: '休憩ポイント', tFar: 'となりの 辺', tOff: '辺の 上の 点', tEnd: 'となりの 頂点', tGoal: '1周', eqFlip: '比の 向き', eqWhole: '外の 点 まで',
+  arBase: '高さの 比', arPart: '高さの 比',
 };
 function describe(p, cls) { return cls.types.map(t => TYPE_TEXT[t]).join('、'); }
 function masterText(t) { return MASTER_TEXT[t]; }
